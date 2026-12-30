@@ -74,3 +74,9 @@ footer a { color: inherit; }
   section { padding: 16px; }
   .photos { grid-template-columns: repeat(3, 1fr); gap: 8px; }
 }
+.settings { margin-top: 14px; font-size: 14px; }
+.settings summary { cursor: pointer; color: var(--accent); padding: 6px 0; width: fit-content; }
+.settings-fields { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.settings-fields .field { flex: 1 1 160px; margin: 0; }
+.settings-fields select { width: 100%; font-size: 16px; }
+.format { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; }

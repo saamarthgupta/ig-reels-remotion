@@ -13,12 +13,14 @@ export const MARKER_HEIGHT = 60;
 
 const PHOTO = { x: 40, y: 78, width: 500, height: 686, radius: 10 };
 
-export function createCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** A canvas that is drawn in layout units and stored at `scale` pixels per unit. */
+export function createCanvas(width: number, height: number, scale = 1): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width);
-  canvas.height = Math.ceil(height);
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas is unavailable");
+  context.scale(canvas.width / width, canvas.height / height);
   return [canvas, context];
 }
 
@@ -81,7 +83,7 @@ export function drawBackgroundTint(): HTMLCanvasElement {
   return canvas;
 }
 
-function drawPhotoInset(ctx: CanvasRenderingContext2D) {
+function drawPhotoInset(ctx: CanvasRenderingContext2D, scale: number) {
   const { x, y, width, height, radius } = PHOTO;
   ctx.save();
   roundedRect(ctx, x, y, width, height, radius);
@@ -97,9 +99,10 @@ function drawPhotoInset(ctx: CanvasRenderingContext2D) {
   ctx.rect(x - 100 - away, y - 100, width + 200, height + 200);
   ctx.rect(x - away, y, width, height);
   ctx.shadowColor = "rgba(0,0,0,0.22)";
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetX = away;
-  ctx.shadowOffsetY = 6;
+  // Canvas shadows ignore the transform, so they are given in real pixels.
+  ctx.shadowBlur = 18 * scale;
+  ctx.shadowOffsetX = away * scale;
+  ctx.shadowOffsetY = 6 * scale;
   ctx.fillStyle = "#000";
   ctx.fill("evenodd");
   ctx.restore();
@@ -110,9 +113,9 @@ function drawPhotoInset(ctx: CanvasRenderingContext2D) {
   ctx.stroke();
 }
 
-export function drawCard(image: HTMLImageElement, layout: Layout): HTMLCanvasElement {
+export function drawCard(image: HTMLImageElement, layout: Layout, scale: number): HTMLCanvasElement {
   const { cardWidth: w, cardHeight: h } = layout;
-  const [canvas, ctx] = createCanvas(w, h);
+  const [canvas, ctx] = createCanvas(w, h, scale);
   const paper = cssGradient(ctx, 160, 0, 0, w, h);
   paper.addColorStop(0, "#f8f6f0");
   paper.addColorStop(0.55, "#f1efe8");
@@ -125,7 +128,7 @@ export function drawCard(image: HTMLImageElement, layout: Layout): HTMLCanvasEle
   ctx.clip();
   drawCover(ctx, image, PHOTO.x, PHOTO.y, PHOTO.width, PHOTO.height, 0.3);
   ctx.restore();
-  drawPhotoInset(ctx);
+  drawPhotoInset(ctx, scale);
   return canvas;
 }
 
@@ -152,8 +155,8 @@ function centeredBaseline(ctx: CanvasRenderingContext2D, centerY: number, size: 
   return centerY + (ascent - descent) / 2;
 }
 
-export function drawLabel(label: string, layout: Layout): HTMLCanvasElement {
-  const [canvas, ctx] = createCanvas(layout.cardWidth, LABEL_HEIGHT);
+export function drawLabel(label: string, layout: Layout, scale: number): HTMLCanvasElement {
+  const [canvas, ctx] = createCanvas(layout.cardWidth, LABEL_HEIGHT, scale);
   const size = Math.min(64, 1050 / Math.max(1, label.length));
   ctx.font = `${size}px ${LABEL_FONT}`;
   ctx.textAlign = "center";
@@ -182,8 +185,8 @@ function drawSpacedText(ctx: CanvasRenderingContext2D, text: string, centerX: nu
   });
 }
 
-export function drawTitle(title: string): HTMLCanvasElement {
-  const [canvas, ctx] = createCanvas(REEL_WIDTH, TITLE_HEIGHT);
+export function drawTitle(title: string, scale: number): HTMLCanvasElement {
+  const [canvas, ctx] = createCanvas(REEL_WIDTH, TITLE_HEIGHT, scale);
   const size = Math.min(100, 2300 / Math.max(1, title.length));
   ctx.font = `${size}px ${TITLE_FONT}`;
   ctx.fillStyle = "#121820";
@@ -193,12 +196,12 @@ export function drawTitle(title: string): HTMLCanvasElement {
   return canvas;
 }
 
-export function drawMarker(number: number): HTMLCanvasElement {
-  const [canvas, ctx] = createCanvas(MARKER_WIDTH, MARKER_HEIGHT);
+export function drawMarker(number: number, scale: number): HTMLCanvasElement {
+  const [canvas, ctx] = createCanvas(MARKER_WIDTH, MARKER_HEIGHT, scale);
   const centerY = MARKER_HEIGHT / 2;
   ctx.shadowColor = "rgba(0,20,40,0.5)";
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 1;
+  ctx.shadowBlur = 6 * scale;
+  ctx.shadowOffsetY = scale;
   ctx.fillStyle = RULER_INK;
   ctx.fillRect(MARKER_WIDTH - 84, centerY - 6, 84, 12);
   ctx.font = RULER_FONT;

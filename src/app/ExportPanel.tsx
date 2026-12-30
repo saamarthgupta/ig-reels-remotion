@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { OutfitRecapConfig } from "../reel/config";
-import { canExport, exportReel, type ExportProgress } from "./exportReel";
+import { REEL_FPS, type OutfitRecapConfig } from "../reel/config";
+import { exportReel, getDurationInFrames, getSupportedFormats, type ExportedVideo, type ExportProgress } from "./exportReel";
+import { ExportOptions } from "./ExportOptions";
+import { AUTO_CHOICE, describeFormat, getCandidates, type ExportChoice } from "./exportSettings";
 
 type Props = {
   config: OutfitRecapConfig;
@@ -9,7 +11,7 @@ type Props = {
   onResultChange: (hasResult: boolean) => void;
 };
 
-type Result = { file: File; url: string; config: OutfitRecapConfig };
+type Result = ExportedVideo & { url: string; config: OutfitRecapConfig; choice: ExportChoice };
 
 function describeRemaining(remainingMs: number): string {
   if (!remainingMs || !Number.isFinite(remainingMs)) return "Starting…";
@@ -26,21 +28,23 @@ function share(file: File) {
 }
 
 export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: Props) {
-  const [supported, setSupported] = useState<boolean | null>(null);
+  const [formats, setFormats] = useState<Set<string> | null>(null);
+  const [choice, setChoice] = useState<ExportChoice>(AUTO_CHOICE);
+  const supported = formats && getCandidates(AUTO_CHOICE, formats).length > 0;
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState(false);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    canExport().then(setSupported);
+    getSupportedFormats().then(setFormats);
   }, []);
 
   useEffect(() => () => {
     if (result) URL.revokeObjectURL(result.url);
   }, [result]);
 
-  const current = result?.config === config ? result : null;
+  const current = result?.config === config && result.choice === choice ? result : null;
   const hasResult = current !== null;
 
   useEffect(() => {
@@ -55,8 +59,9 @@ export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: P
     setProgress({ fraction: 0, remainingMs: 0 });
     onBusyChange(true);
     try {
-      const file = await exportReel(config, abort.signal, setProgress);
-      setResult({ file, url: URL.createObjectURL(file), config });
+      if (!formats) return;
+      const video = await exportReel(config, choice, formats, abort.signal, setProgress);
+      setResult({ ...video, url: URL.createObjectURL(video.file), config, choice });
     } catch (error) {
       if (!abort.signal.aborted) {
         console.error(error);
@@ -66,6 +71,11 @@ export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: P
       setProgress(null);
       onBusyChange(false);
     }
+  }
+
+  function changeChoice(next: ExportChoice) {
+    setChoice(next);
+    setFailed(false);
   }
 
 
@@ -83,6 +93,7 @@ export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: P
           <progress max={1} value={progress.fraction} aria-label="Export progress" />
           <p role="status">
             {Math.round(progress.fraction * 100)}% · {describeRemaining(progress.remainingMs)}. Keep this page open.
+            {progress.format && <span className="format"> {describeFormat(progress.format)}</span>}
           </p>
           <button onClick={() => controller.current?.abort()}>Cancel</button>
         </div>
@@ -100,7 +111,10 @@ export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: P
               Download video
             </a>
           </div>
-          <p className="hint">Add music in Instagram when you post it.</p>
+          <p className="hint">
+            {describeFormat(current.format)} · {Math.max(1, Math.round(current.file.size / 1e6))} MB. Add music in
+            Instagram when you post it.
+          </p>
         </div>
       )}
       {supported && !progress && !current && (
@@ -113,10 +127,20 @@ export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: P
           <p className="hint">{blocker ?? "Keep this page open while your video is being made."}</p>
           {failed && (
             <p className="notice" role="alert">
-              The video couldn't be created. Close other tabs and try again, or use a different browser.
+              {choice.width !== "auto" || choice.fps !== "auto"
+                ? "The video couldn't be created with these settings. Try a lower resolution or frame rate, or switch back to Automatic."
+                : "The video couldn't be created. Close other tabs and try again, or use a different browser."}
             </p>
           )}
         </>
+      )}
+      {supported && !progress && formats && (
+        <ExportOptions
+          choice={choice}
+          supported={formats}
+          seconds={getDurationInFrames(config) / REEL_FPS}
+          onChange={changeChoice}
+        />
       )}
     </section>
   );

@@ -8,6 +8,8 @@ export type OutfitSlot = {
   src: string;
   /** Smaller copy used for live playback on phones. */
   previewSrc?: string;
+  /** Opens the full-size original, used only when exporting above 1080p. */
+  loadOriginal?: () => Promise<HTMLImageElement>;
 };
 
 export type Timing = {

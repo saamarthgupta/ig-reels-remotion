@@ -15,7 +15,7 @@ import { About } from "./About";
 import { ExportPanel } from "./ExportPanel";
 import { getDurationInFrames } from "./exportReel";
 import { PhotoPicker } from "./PhotoPicker";
-import { getLabel, getSamplePhotos, loadPhoto, MAX_PHOTOS, MIN_PHOTOS, releasePhoto, sortPhotos, type Photo } from "./photos";
+import { decodeImage, getLabel, getSamplePhotos, loadPhoto, MAX_PHOTOS, MIN_PHOTOS, releasePhoto, sortPhotos, type Photo } from "./photos";
 
 const SAMPLES = getSamplePhotos();
 const BACKGROUND = assetUrl("backgrounds/aerial.jpg");
@@ -28,7 +28,15 @@ function buildConfig(photos: Photo[], title: string, shuffled: boolean, seed: nu
     timing: shuffled ? SHUFFLED_TIMING : ORDERED_TIMING,
     shuffle: { enabled: shuffled, seed, minScrollCards: 4 },
     layout: DEFAULT_LAYOUT,
-    slots: photos.map((photo, i) => ({ src: photo.src, previewSrc: photo.previewSrc, label: getLabel(photos, i) })),
+    slots: photos.map((photo, i) => {
+      const { original } = photo;
+      return {
+        src: photo.src,
+        previewSrc: photo.previewSrc,
+        label: getLabel(photos, i),
+        loadOriginal: original ? () => decodeImage(original) : undefined,
+      };
+    }),
   };
 }
 

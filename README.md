@@ -27,6 +27,8 @@ npm run dev
 
 Exporting needs WebGL 2 and WebCodecs with H.264: a recent Chrome, Edge, Firefox or Safari 16.4+. Other browsers can still preview the reel.
 
+Export quality is automatic by default: 1080p at 30 fps, dropping to 720p and then 24 fps on slower devices. Visitors can pick anything from 720p to 4K and 24 to 60 fps under **Video settings**. The options live in `src/app/exportSettings.ts`.
+
 ## License
 
 The preview is built with [Remotion](https://www.remotion.dev). It is free for individuals and teams of up to three people; larger teams need a company license. See the [Remotion license](https://www.remotion.dev/docs/license). Export uses [Mediabunny](https://mediabunny.dev) (MPL-2.0).

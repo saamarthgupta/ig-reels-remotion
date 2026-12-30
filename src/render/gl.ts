@@ -74,11 +74,14 @@ export class Painter {
   private gl: WebGL2RenderingContext;
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
 
-  constructor() {
+  /** Draws in the reel's 1080x1920 layout onto a canvas of any 9:16 size. */
+  constructor(width: number, height: number) {
     this.canvas = document.createElement("canvas");
-    this.canvas.width = REEL_WIDTH;
-    this.canvas.height = REEL_HEIGHT;
-    const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: true, preserveDrawingBuffer: true });
+    this.canvas.width = width;
+    this.canvas.height = height;
+    // At 4K the pixels are small enough that smoothing edges in hardware is not worth its memory.
+    const antialias = width < 2160;
+    const gl = this.canvas.getContext("webgl2", { alpha: false, antialias, preserveDrawingBuffer: true });
     if (!gl) throw new Error("WebGL 2 is unavailable");
     this.gl = gl;
 
@@ -145,6 +148,20 @@ export class Painter {
     gl.uniform1f(uniforms.bias, Math.log2(Math.max(1, (quad.blurY ?? 0) * 0.6)));
     gl.uniform2f(uniforms.pad, blurU * 2, blurV * 2);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  resize(width: number, height: number) {
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.gl.viewport(0, 0, width, height);
+    if (this.gl.drawingBufferWidth !== width || this.gl.drawingBufferHeight !== height) {
+      throw new Error(`This device cannot draw at ${width}x${height}`);
+    }
+  }
+
+  /** Waits until the graphics chip has finished drawing. */
+  finish() {
+    this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
   checkAlive() {

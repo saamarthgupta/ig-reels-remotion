@@ -16,6 +16,8 @@ export type Photo = {
   name: string;
   src: string;
   previewSrc?: string;
+  /** The undecoded original, kept so high-resolution exports stay sharp. */
+  original?: Blob;
   /** Caption typed by the user; null keeps the automatic one. */
   label: string | null;
   taken: number | null;
@@ -37,7 +39,7 @@ async function readTakenDate(file: File): Promise<Date | null> {
   }
 }
 
-async function decodeWithBrowser(file: Blob): Promise<HTMLImageElement> {
+export async function decodeImage(file: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.src = url;
@@ -50,14 +52,15 @@ async function decodeWithBrowser(file: Blob): Promise<HTMLImageElement> {
   }
 }
 
-async function decode(file: File): Promise<HTMLImageElement> {
+async function decode(file: File): Promise<{ image: HTMLImageElement; original: Blob }> {
   try {
-    return await decodeWithBrowser(file);
+    return { image: await decodeImage(file), original: file };
   } catch (error) {
     // Most browsers cannot open iPhone HEIC files, so load a converter only when needed.
     if (!/\.hei[cf]$/i.test(file.name) && !/hei[cf]/i.test(file.type)) throw error;
     const { heicTo } = await import("heic-to");
-    return decodeWithBrowser(await heicTo({ blob: file, type: "image/jpeg", quality: 0.92 }));
+    const original = await heicTo({ blob: file, type: "image/jpeg", quality: 0.92 });
+    return { image: await decodeImage(original), original };
   }
 }
 
@@ -91,7 +94,8 @@ export function releasePhoto(photo: Photo): void {
 
 export async function loadPhoto(file: File): Promise<Photo> {
   const taken = await readTakenDate(file);
-  const image = await decode(file);
+  const { image, original } = await decode(file);
+  const hasMoreDetail = Math.max(image.naturalWidth, image.naturalHeight) > MAX_SIDE;
   let src: string;
   let previewSrc: string;
   try {
@@ -105,6 +109,7 @@ export async function loadPhoto(file: File): Promise<Photo> {
     name: file.name,
     src,
     previewSrc,
+    original: hasMoreDetail ? original : undefined,
     label: null,
     taken: taken?.getTime() ?? null,
     month: monthFromName(file.name) ?? taken?.getMonth() ?? null,

@@ -1,4 +1,4 @@
-import { REEL_FPS, REEL_HEIGHT, REEL_WIDTH, type OutfitRecapConfig } from "../reel/config";
+import { REEL_HEIGHT, REEL_WIDTH, type OutfitRecapConfig, type OutfitSlot } from "../reel/config";
 import { smoothstep } from "../reel/math";
 import { BLUR_LEVELS } from "../reel/MotionBlur";
 import { getCardPose, getDeckSize, type CardPose } from "../reel/pose";
@@ -12,6 +12,28 @@ const INK: [number, number, number] = [244 / 255, 247 / 255, 250 / 255];
 const EDGE: [number, number, number] = [244 / 255, 242 / 255, 236 / 255];
 const RULER_HEIGHT = 440;
 const SUB_TICKS = 3;
+/** Memory limit for card textures, counted in 1080p-sized cards (about 140 MB). */
+const CARD_BUDGET = 48;
+
+export type VideoFormat = { width: number; height: number; fps: number };
+
+/** Sharper textures above 1080p, limited so that a long reel still fits in memory. */
+function getCardScale(format: VideoFormat, count: number): number {
+  const wanted = format.width / REEL_WIDTH;
+  if (wanted <= 1) return 1;
+  return Math.max(1, Math.min(wanted, Math.sqrt(CARD_BUDGET / count)));
+}
+
+async function loadPhoto(slot: OutfitSlot, scale: number): Promise<HTMLImageElement> {
+  if (scale > 1 && slot.loadOriginal) {
+    try {
+      return await slot.loadOriginal();
+    } catch {
+      // The original may have moved since it was added; the stored copy still works.
+    }
+  }
+  return art.loadImage(slot.src);
+}
 
 type CardTextures = { face: WebGLTexture; label: WebGLTexture };
 type VisibleCard = { index: number; pose: CardPose; blur: number };
@@ -41,8 +63,8 @@ function cardMatrix(pose: CardPose): DOMMatrix {
 }
 
 export class Scene {
-  readonly painter = new Painter();
-  readonly frameCount: number;
+  readonly painter: Painter;
+  frameCount: number;
   private timeline: Timeline;
   private background!: WebGLTexture;
   private tint!: WebGLTexture;
@@ -51,30 +73,61 @@ export class Scene {
   private cards: CardTextures[] = [];
   private markers: WebGLTexture[] = [];
 
-  constructor(private config: OutfitRecapConfig) {
+  constructor(
+    private config: OutfitRecapConfig,
+    private format: VideoFormat,
+  ) {
     this.timeline = buildTimeline(config);
-    this.frameCount = Math.ceil(this.timeline.duration * REEL_FPS);
+    this.frameCount = Math.ceil(this.timeline.duration * format.fps);
+    this.painter = new Painter(format.width, format.height);
+  }
+
+  /** Switches to a lower format while keeping the textures already loaded. */
+  setFormat(format: VideoFormat) {
+    this.format = format;
+    this.frameCount = Math.ceil(this.timeline.duration * format.fps);
+    this.painter.resize(format.width, format.height);
+  }
+
+  /** Average milliseconds the graphics chip needs for one frame, sampled across the reel. */
+  measureFrameMs(): number {
+    this.drawFrame(0);
+    this.painter.finish();
+    const started = performance.now();
+    let samples = 0;
+    while (samples < 8 && (samples < 2 || performance.now() - started < 400)) {
+      this.drawFrame(Math.floor(((samples + 0.37) / 8) * this.frameCount));
+      this.painter.finish();
+      samples++;
+    }
+    return (performance.now() - started) / samples;
   }
 
   async load() {
     const { painter, config } = this;
+    painter.resize(this.format.width, this.format.height);
+    const scale = Math.max(1, this.format.width / REEL_WIDTH);
+    const cardScale = getCardScale(this.format, config.slots.length);
     this.background = painter.texture(art.drawBackground(await art.loadImage(config.backgroundSrc)));
     this.tint = painter.texture(art.drawBackgroundTint());
-    this.title = painter.texture(art.drawTitle(config.title));
+    this.title = painter.texture(art.drawTitle(config.title, scale));
     this.shadow = painter.texture(art.drawCardShadow(config.layout));
     for (let i = 0; i < config.slots.length; i++) {
       const slot = config.slots[i];
+      const image = await loadPhoto(slot, cardScale);
+      const card = art.drawCard(image, config.layout, cardScale);
+      if (image.src !== slot.src) URL.revokeObjectURL(image.src);
       this.cards.push({
-        face: painter.texture(art.drawCard(await art.loadImage(slot.src), config.layout), true),
-        label: painter.texture(art.drawLabel(slot.label, config.layout), true),
+        face: painter.texture(card, true),
+        label: painter.texture(art.drawLabel(slot.label, config.layout, cardScale), true),
       });
-      this.markers.push(painter.texture(art.drawMarker(i + 1)));
+      this.markers.push(painter.texture(art.drawMarker(i + 1, scale)));
     }
   }
 
   drawFrame(frame: number) {
     const { painter, config, timeline } = this;
-    const seconds = frame / REEL_FPS;
+    const seconds = frame / this.format.fps;
     const earlier = Math.max(0, seconds - SHUTTER_SECONDS);
     const state = getDeckState(seconds, timeline);
     const previousState = getDeckState(earlier, timeline);
