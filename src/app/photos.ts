@@ -1,0 +1,123 @@
+import exifr from "exifr";
+import { assetUrl } from "../reel/fonts";
+
+export const MIN_PHOTOS = 3;
+export const MAX_PHOTOS = 24;
+export const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+const MAX_SIDE = 1100;
+const MONTH_PATTERN =
+  /(^|[^a-z])(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)(?![a-z])/i;
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+export type Photo = {
+  id: string;
+  name: string;
+  src: string;
+  /** Caption typed by the user; null keeps the automatic one. */
+  label: string | null;
+  taken: number | null;
+  month: number | null;
+};
+
+function monthFromName(name: string): number | null {
+  const match = MONTH_PATTERN.exec(name.replace(/\.[^.]+$/, ""));
+  return match ? MONTHS.indexOf(match[2].slice(0, 3).toLowerCase()) : null;
+}
+
+async function readTakenDate(file: File): Promise<Date | null> {
+  try {
+    const tags = await exifr.parse(file, ["DateTimeOriginal", "CreateDate"]);
+    const taken = tags?.DateTimeOriginal ?? tags?.CreateDate;
+    return taken instanceof Date && !Number.isNaN(taken.getTime()) ? taken : null;
+  } catch {
+    return null;
+  }
+}
+
+async function decodeWithBrowser(file: Blob): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+    return image;
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+async function decode(file: File): Promise<HTMLImageElement> {
+  try {
+    return await decodeWithBrowser(file);
+  } catch (error) {
+    // Most browsers cannot open iPhone HEIC files, so load a converter only when needed.
+    if (!/\.hei[cf]$/i.test(file.name) && !/hei[cf]/i.test(file.type)) throw error;
+    const { heicTo } = await import("heic-to");
+    return decodeWithBrowser(await heicTo({ blob: file, type: "image/jpeg", quality: 0.92 }));
+  }
+}
+
+function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Encoding failed"))), "image/jpeg", 0.88),
+  );
+}
+
+/** Shrinks large phone photos so previewing and exporting stay fast. */
+async function shrink(file: File): Promise<string> {
+  const image = await decode(file);
+  const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.naturalWidth * scale);
+  canvas.height = Math.round(image.naturalHeight * scale);
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(image.src);
+  return URL.createObjectURL(await toJpeg(canvas));
+}
+
+export async function loadPhoto(file: File): Promise<Photo> {
+  const taken = await readTakenDate(file);
+  return {
+    id: crypto.randomUUID(),
+    name: file.name,
+    src: await shrink(file),
+    label: null,
+    taken: taken?.getTime() ?? null,
+    month: monthFromName(file.name) ?? taken?.getMonth() ?? null,
+  };
+}
+
+export function sortPhotos(photos: Photo[]): Photo[] {
+  const byName = (a: Photo, b: Photo) => collator.compare(a.name, b.name);
+  const sorted = [...photos];
+  if (photos.every((photo) => monthFromName(photo.name) !== null)) {
+    return sorted.sort((a, b) => a.month! - b.month! || byName(a, b));
+  }
+  if (photos.every((photo) => photo.taken !== null)) {
+    return sorted.sort((a, b) => a.taken! - b.taken! || byName(a, b));
+  }
+  return sorted.sort(byName);
+}
+
+export function getLabel(photos: Photo[], index: number): string {
+  const photo = photos[index];
+  if (photo.label !== null) return photo.label;
+  if (photos.every((other) => other.month !== null)) return MONTHS[photo.month!];
+  return photos.length === 12 ? MONTHS[index] : String(index + 1).padStart(2, "0");
+}
+
+export function getSamplePhotos(): Photo[] {
+  return MONTHS.map((month, i) => ({
+    id: `sample-${month}`,
+    name: month,
+    src: assetUrl(`samples/${String(i + 1).padStart(2, "0")}.jpg`),
+    label: month,
+    taken: null,
+    month: i,
+  }));
+}
