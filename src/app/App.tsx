@@ -1,5 +1,5 @@
-import { Player, type PlayerRef } from "@remotion/player";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Player } from "@remotion/player";
+import { useMemo, useState } from "react";
 import {
   DEFAULT_LAYOUT,
   ORDERED_TIMING,
@@ -14,10 +14,11 @@ import { OutfitRecapReel } from "../reel/OutfitRecapReel";
 import { ExportPanel } from "./ExportPanel";
 import { getDurationInFrames } from "./exportReel";
 import { PhotoPicker } from "./PhotoPicker";
-import { getLabel, getSamplePhotos, loadPhoto, MAX_PHOTOS, MIN_PHOTOS, sortPhotos, type Photo } from "./photos";
+import { getLabel, getSamplePhotos, loadPhoto, MAX_PHOTOS, MIN_PHOTOS, releasePhoto, sortPhotos, type Photo } from "./photos";
 
 const SAMPLES = getSamplePhotos();
 const BACKGROUND = assetUrl("backgrounds/aerial.jpg");
+const LIGHTWEIGHT_PREVIEW = window.matchMedia("(pointer: coarse), (max-width: 760px)").matches;
 
 function buildConfig(photos: Photo[], title: string, shuffled: boolean, seed: number): OutfitRecapConfig {
   return {
@@ -26,7 +27,7 @@ function buildConfig(photos: Photo[], title: string, shuffled: boolean, seed: nu
     timing: shuffled ? SHUFFLED_TIMING : ORDERED_TIMING,
     shuffle: { enabled: shuffled, seed, minScrollCards: 4 },
     layout: DEFAULT_LAYOUT,
-    slots: photos.map((photo, i) => ({ src: photo.src, label: getLabel(photos, i) })),
+    slots: photos.map((photo, i) => ({ src: photo.src, previewSrc: photo.previewSrc, label: getLabel(photos, i) })),
   };
 }
 
@@ -45,22 +46,21 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState("");
-  const player = useRef<PlayerRef>(null);
+  const [hasResult, setHasResult] = useState(false);
 
   const showingSamples = photos.length < MIN_PHOTOS;
   const config = useMemo(
     () => buildConfig(showingSamples ? SAMPLES : photos, title, shuffled, seed),
     [photos, showingSamples, title, shuffled, seed],
   );
-  const inputProps = useMemo(() => ({ config }), [config]);
+  const inputProps = useMemo(() => ({ config, lightweight: LIGHTWEIGHT_PREVIEW }), [config]);
 
-  useEffect(() => {
-    if (exporting) player.current?.pause();
-  }, [exporting]);
+  // Free the preview's memory on phones while a video is being made or watched.
+  const hidePreview = LIGHTWEIGHT_PREVIEW && (exporting || hasResult);
 
   function updatePhotos(next: Photo[]) {
     for (const photo of photos) {
-      if (!next.some((other) => other.id === photo.id)) URL.revokeObjectURL(photo.src);
+      if (!next.some((other) => other.id === photo.id)) releasePhoto(photo);
     }
     setPhotos(next);
     setMessage("");
@@ -95,27 +95,28 @@ export function App() {
         <p>Turn your photos into a year-in-review reel. Your photos stay on your device.</p>
       </header>
       <div className="layout">
-        <aside>
-          <div className="stage">
-            <Player
-              ref={player}
-              component={OutfitRecapReel}
-              inputProps={inputProps}
-              durationInFrames={getDurationInFrames(config)}
-              fps={REEL_FPS}
-              compositionWidth={REEL_WIDTH}
-              compositionHeight={REEL_HEIGHT}
-              initialFrame={Math.round(1.7 * REEL_FPS)}
-              controls
-              loop
-              numberOfSharedAudioTags={0}
-              showVolumeControls={false}
-              acknowledgeRemotionLicense
-              style={{ width: "100%", height: "100%" }}
-            />
-          </div>
-          {showingSamples && <p className="hint">Sample preview. Add {MIN_PHOTOS} or more photos to see yours.</p>}
-        </aside>
+        {!hidePreview && (
+          <aside>
+            <div className="stage">
+              <Player
+                component={OutfitRecapReel}
+                inputProps={inputProps}
+                durationInFrames={getDurationInFrames(config)}
+                fps={REEL_FPS}
+                compositionWidth={REEL_WIDTH}
+                compositionHeight={REEL_HEIGHT}
+                initialFrame={Math.round(1.7 * REEL_FPS)}
+                controls
+                loop
+                numberOfSharedAudioTags={0}
+                showVolumeControls={false}
+                acknowledgeRemotionLicense
+                style={{ width: "100%", height: "100%" }}
+              />
+            </div>
+            {showingSamples && <p className="hint">Sample preview. Add {MIN_PHOTOS} or more photos to see yours.</p>}
+          </aside>
+        )}
         <div className="controls">
           <fieldset disabled={exporting}>
             <PhotoPicker photos={photos} loading={loading} onAdd={addFiles} onChange={updatePhotos} />
@@ -143,7 +144,12 @@ export function App() {
               </div>
             </section>
           </fieldset>
-          <ExportPanel config={config} blocker={getBlocker(photos.length, loading)} onBusyChange={setExporting} />
+          <ExportPanel
+            config={config}
+            blocker={getBlocker(photos.length, loading)}
+            onBusyChange={setExporting}
+            onResultChange={setHasResult}
+          />
           <section className="credits">
             <h2>Credits</h2>
             <p>

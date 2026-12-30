@@ -6,6 +6,7 @@ export const MAX_PHOTOS = 24;
 export const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 const MAX_SIDE = 1100;
+const PREVIEW_SIDE = 480;
 const MONTH_PATTERN =
   /(^|[^a-z])(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)(?![a-z])/i;
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -14,6 +15,7 @@ export type Photo = {
   id: string;
   name: string;
   src: string;
+  previewSrc?: string;
   /** Caption typed by the user; null keeps the automatic one. */
   label: string | null;
   taken: number | null;
@@ -66,9 +68,8 @@ function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /** Shrinks large phone photos so previewing and exporting stay fast. */
-async function shrink(file: File): Promise<string> {
-  const image = await decode(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+async function shrink(image: HTMLImageElement, maxSide: number): Promise<string> {
+  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(image.naturalWidth * scale);
   canvas.height = Math.round(image.naturalHeight * scale);
@@ -76,16 +77,34 @@ async function shrink(file: File): Promise<string> {
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  URL.revokeObjectURL(image.src);
-  return URL.createObjectURL(await toJpeg(canvas));
+  const blob = await toJpeg(canvas);
+  // Safari holds on to canvas memory until the canvas is emptied.
+  canvas.width = 0;
+  canvas.height = 0;
+  return URL.createObjectURL(blob);
+}
+
+export function releasePhoto(photo: Photo): void {
+  URL.revokeObjectURL(photo.src);
+  if (photo.previewSrc) URL.revokeObjectURL(photo.previewSrc);
 }
 
 export async function loadPhoto(file: File): Promise<Photo> {
   const taken = await readTakenDate(file);
+  const image = await decode(file);
+  let src: string;
+  let previewSrc: string;
+  try {
+    src = await shrink(image, MAX_SIDE);
+    previewSrc = await shrink(image, PREVIEW_SIDE);
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
   return {
     id: crypto.randomUUID(),
     name: file.name,
-    src: await shrink(file),
+    src,
+    previewSrc,
     label: null,
     taken: taken?.getTime() ?? null,
     month: monthFromName(file.name) ?? taken?.getMonth() ?? null,

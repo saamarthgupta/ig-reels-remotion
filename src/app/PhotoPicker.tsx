@@ -65,7 +65,7 @@ export function PhotoPicker({ photos, loading, onAdd, onChange }: Props) {
           {photos.map((photo, i) => (
             <li key={photo.id}>
               <div className="thumb">
-                <img src={photo.src} alt={`Photo ${i + 1}`} />
+                <img src={photo.previewSrc ?? photo.src} alt={`Photo ${i + 1}`} />
                 <button
                   className="remove"
                   aria-label={`Remove photo ${i + 1}`}

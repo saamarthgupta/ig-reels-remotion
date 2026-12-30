@@ -59,6 +59,8 @@ export async function exportReel(
       videoCodec: "h264",
       videoBitrate: "high",
       muted: true,
+      // Keeping the file in memory avoids relying on temporary browser storage during playback.
+      outputTarget: "arraybuffer",
       signal,
       licenseKey: LICENSE_KEY,
       isProduction: import.meta.env.PROD,

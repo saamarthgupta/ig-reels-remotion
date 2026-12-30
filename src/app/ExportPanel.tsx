@@ -6,6 +6,7 @@ type Props = {
   config: OutfitRecapConfig;
   blocker: string | null;
   onBusyChange: (busy: boolean) => void;
+  onResultChange: (hasResult: boolean) => void;
 };
 
 type Result = { file: File; url: string; config: OutfitRecapConfig };
@@ -24,7 +25,7 @@ function share(file: File) {
   navigator.share({ files: [file] }).catch(() => undefined);
 }
 
-export function ExportPanel({ config, blocker, onBusyChange }: Props) {
+export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: Props) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -38,6 +39,13 @@ export function ExportPanel({ config, blocker, onBusyChange }: Props) {
   useEffect(() => () => {
     if (result) URL.revokeObjectURL(result.url);
   }, [result]);
+
+  const current = result?.config === config ? result : null;
+  const hasResult = current !== null;
+
+  useEffect(() => {
+    onResultChange(hasResult);
+  }, [hasResult, onResultChange]);
 
   async function start() {
     const abort = new AbortController();
@@ -60,7 +68,6 @@ export function ExportPanel({ config, blocker, onBusyChange }: Props) {
     }
   }
 
-  const current = result?.config === config ? result : null;
 
   return (
     <section>
@@ -82,7 +89,7 @@ export function ExportPanel({ config, blocker, onBusyChange }: Props) {
       )}
       {supported && !progress && current && (
         <div className="result">
-          <video src={current.url} controls playsInline loop />
+          <video src={`${current.url}#t=0.1`} controls playsInline preload="metadata" />
           <div className="row">
             {canShare(current.file) && (
               <button className="primary" onClick={() => share(current.file)}>

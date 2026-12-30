@@ -6,6 +6,8 @@ export type OutfitSlot = {
   label: string;
   /** Absolute or blob URL of the photo. */
   src: string;
+  /** Smaller copy used for live playback on phones. */
+  previewSrc?: string;
 };
 
 export type Timing = {

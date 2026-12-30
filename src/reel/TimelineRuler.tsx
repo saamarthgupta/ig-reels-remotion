@@ -19,12 +19,13 @@ function Tick({ top, major, visited }: { top: number; major: boolean; visited: b
   );
 }
 
-export function TimelineRuler({ position, activeIndex, visited, total, top }: {
+export function TimelineRuler({ position, activeIndex, visited, total, top, lightweight }: {
   position: number;
   activeIndex: number;
   visited: number[];
   total: number;
   top: number;
+  lightweight?: boolean;
 }) {
   const spacing = RULER_HEIGHT / Math.max(1, total - 1);
   const tickCount = (total - 1) * SUB_TICKS + 1;
@@ -32,7 +33,7 @@ export function TimelineRuler({ position, activeIndex, visited, total, top }: {
   const markerTop = Math.min(wrapped, total - 1) * spacing;
 
   return (
-    <div style={{ position: "absolute", right: 0, top, width: 200, height: RULER_HEIGHT, filter: "drop-shadow(0 1px 3px rgba(0,20,40,0.5))" }}>
+    <div style={{ position: "absolute", right: 0, top, width: 200, height: RULER_HEIGHT, filter: lightweight ? undefined : "drop-shadow(0 1px 3px rgba(0,20,40,0.5))" }}>
       {Array.from({ length: tickCount }, (_, i) => (
         <Tick
           key={i}

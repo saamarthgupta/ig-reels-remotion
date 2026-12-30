@@ -6,12 +6,16 @@ import { smoothstep } from "./math";
 import { getBlurFilter, MotionBlurFilters } from "./MotionBlur";
 import { getCardPose, getDeckSize, type CardPose } from "./pose";
 import { Polaroid } from "./Polaroid";
+import { PreviewPolaroid } from "./PreviewPolaroid";
 import { buildTimeline, getDeckState } from "./timeline";
 import { TimelineRuler } from "./TimelineRuler";
 
 const SHUTTER_SECONDS = 1 / 60;
 
-export type ReelProps = { config: OutfitRecapConfig };
+export type ReelProps = { config: OutfitRecapConfig; lightweight?: boolean };
+
+/** Cards further out than this are mostly off screen. */
+const LIGHTWEIGHT_LIMIT = 620;
 
 type VisibleCard = { index: number; pose: CardPose; blur: number };
 
@@ -26,7 +30,7 @@ function backToFront(a: VisibleCard, b: VisibleCard): number {
   return a.pose.zIndex - b.pose.zIndex;
 }
 
-export function OutfitRecapReel({ config }: ReelProps) {
+export function OutfitRecapReel({ config, lightweight }: ReelProps) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const seconds = frame / fps;
@@ -42,14 +46,19 @@ export function OutfitRecapReel({ config }: ReelProps) {
   for (let index = 0; index < getDeckSize(total); index++) {
     const pose = getCardPose(index, state, config.layout, total, seconds);
     if (pose.opacity <= 0.01) continue;
+    if (lightweight) {
+      if (Math.abs(pose.x) < LIGHTWEIGHT_LIMIT) cards.push({ index, pose, blur: 0 });
+      continue;
+    }
     const previous = getCardPose(index, previousState, config.layout, total, earlier);
     cards.push({ index, pose, blur: getBlurStrength(pose, previous) });
   }
-  cards.sort(backToFront);
+  // Live playback keeps a stable DOM order and stacks with z-index.
+  if (!lightweight) cards.sort(backToFront);
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      <MotionBlurFilters />
+      {!lightweight && <MotionBlurFilters />}
       <Background src={config.backgroundSrc} progress={frame / durationInFrames} />
       <div
         style={{
@@ -77,17 +86,23 @@ export function OutfitRecapReel({ config }: ReelProps) {
         visited={state.visited}
         total={total}
         top={config.layout.titleY + 90}
+        lightweight={lightweight}
       />
-      <AbsoluteFill>
-        {cards.map((card) => (
-          <Polaroid
-            key={card.index}
-            slot={config.slots[card.index % total]}
-            pose={card.pose}
-            layout={config.layout}
-            blurFilter={getBlurFilter(card.blur)}
-          />
-        ))}
+      <AbsoluteFill style={lightweight ? { isolation: "isolate" } : undefined}>
+        {lightweight &&
+          cards.map((card) => (
+            <PreviewPolaroid key={card.index} slot={config.slots[card.index % total]} pose={card.pose} layout={config.layout} />
+          ))}
+        {!lightweight &&
+          cards.map((card) => (
+            <Polaroid
+              key={card.index}
+              slot={config.slots[card.index % total]}
+              pose={card.pose}
+              layout={config.layout}
+              blurFilter={getBlurFilter(card.blur)}
+            />
+          ))}
       </AbsoluteFill>
     </AbsoluteFill>
   );
