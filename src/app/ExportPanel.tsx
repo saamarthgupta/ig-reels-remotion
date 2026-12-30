@@ -110,7 +110,7 @@ export function ExportPanel({ config, blocker, onBusyChange, onResultChange }: P
               Create video
             </button>
           </div>
-          <p className="hint">{blocker ?? "Creating the video can take a few minutes."}</p>
+          <p className="hint">{blocker ?? "Keep this page open while your video is being made."}</p>
           {failed && (
             <p className="notice" role="alert">
               The video couldn't be created. Close other tabs and try again, or use a different browser.

@@ -49,8 +49,22 @@ progress { width: 100%; height: 14px; accent-color: var(--accent); }
 .result video { display: block; width: 240px; max-width: 100%; aspect-ratio: 9 / 16; border-radius: 10px; margin-bottom: 14px; background: #000; }
 .credits p { margin: 0; }
 .credits a { color: var(--accent); font-weight: 600; }
+nav { display: flex; gap: 8px; margin-bottom: 24px; }
+nav a { padding: 8px 14px; border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 15px; }
+nav a[aria-current="page"] { background: var(--accent); color: #fff; }
+header a, .about section a { color: var(--accent); }
+.narrow { max-width: 720px; }
+.about { line-height: 1.6; }
+.about h2 { margin-bottom: 8px; }
+.about section p, .about ol { margin: 0; }
+.about ol { padding-left: 22px; }
+.about li + li { margin-top: 6px; }
+.fine-print { background: transparent; color: var(--muted); font-size: 14px; }
+.fine-print h2 { font-size: 15px; }
 footer { margin-top: 28px; text-align: center; font-size: 13px; color: var(--muted); }
 footer a { color: inherit; }
+.love { margin: 0 0 8px; font-size: 16px; color: var(--ink); }
+.love a { color: var(--accent); font-weight: 600; }
 @media (max-width: 760px) {
   main { padding: 20px 14px; }
   h1 { font-size: 52px; }

@@ -19,15 +19,16 @@ npm run dev
 ## Where things live
 
 - `src/reel/` is the animation. Timing and layout defaults are in `src/reel/config.ts`.
+- `src/render/` draws the same animation with WebGL for export. If you change how the cards look in `src/reel/`, update it there too.
 - `src/app/` is the page: photo handling, preview and export.
 - `public/samples/` holds the placeholder images shown before a visitor adds photos.
 
 ## Browser support
 
-Exporting needs WebCodecs with H.264: a recent Chrome, Edge, Firefox or Safari 26+. Other browsers can still preview the reel.
+Exporting needs WebGL 2 and WebCodecs with H.264: a recent Chrome, Edge, Firefox or Safari 16.4+. Other browsers can still preview the reel.
 
 ## License
 
-Built with [Remotion](https://www.remotion.dev). It is free for individuals and teams of up to three people. If you need a company license, add a repository variable named `REMOTION_LICENSE_KEY`. Remotion receives a usage event for each exported video. See the [Remotion license](https://www.remotion.dev/docs/license).
+The preview is built with [Remotion](https://www.remotion.dev). It is free for individuals and teams of up to three people; larger teams need a company license. See the [Remotion license](https://www.remotion.dev/docs/license). Export uses [Mediabunny](https://mediabunny.dev) (MPL-2.0).
 
 Asset credits are in `public/licenses/credits.txt`.
