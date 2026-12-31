@@ -75,13 +75,19 @@ export class Painter {
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
 
   /** Draws in the reel's 1080x1920 layout onto a canvas of any 9:16 size. */
-  constructor(width: number, height: number) {
+  constructor(width: number, height: number, preview = false) {
     this.canvas = document.createElement("canvas");
     this.canvas.width = width;
     this.canvas.height = height;
     // At 4K the pixels are small enough that smoothing edges in hardware is not worth its memory.
     const antialias = width < 2160;
-    const gl = this.canvas.getContext("webgl2", { alpha: false, antialias, preserveDrawingBuffer: true });
+    const gl = this.canvas.getContext("webgl2", {
+      alpha: false,
+      antialias,
+      depth: false,
+      preserveDrawingBuffer: !preview,
+      powerPreference: preview ? "low-power" : "default",
+    });
     if (!gl) throw new Error("WebGL 2 is unavailable");
     this.gl = gl;
 
@@ -129,6 +135,10 @@ export class Painter {
     source.width = 0;
     source.height = 0;
     return texture;
+  }
+
+  release(texture: WebGLTexture) {
+    this.gl.deleteTexture(texture);
   }
 
   draw(quad: Quad) {

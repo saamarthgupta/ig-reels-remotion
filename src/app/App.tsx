@@ -1,20 +1,15 @@
-import { Player } from "@remotion/player";
 import { useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_LAYOUT,
   ORDERED_TIMING,
-  REEL_FPS,
-  REEL_HEIGHT,
-  REEL_WIDTH,
   SHUFFLED_TIMING,
   type OutfitRecapConfig,
 } from "../reel/config";
 import { assetUrl } from "../reel/fonts";
-import { OutfitRecapReel } from "../reel/OutfitRecapReel";
 import { About } from "./About";
 import { ExportPanel } from "./ExportPanel";
-import { getDurationInFrames } from "./exportReel";
 import { PhotoPicker } from "./PhotoPicker";
+import { Preview } from "./Preview";
 import { decodeImage, getLabel, getSamplePhotos, loadPhoto, MAX_PHOTOS, MIN_PHOTOS, releasePhoto, sortPhotos, type Photo } from "./photos";
 
 const SAMPLES = getSamplePhotos();
@@ -67,7 +62,6 @@ export function App() {
     () => buildConfig(showingSamples ? SAMPLES : photos, title, shuffled, seed),
     [photos, showingSamples, title, shuffled, seed],
   );
-  const inputProps = useMemo(() => ({ config, lightweight: LIGHTWEIGHT_PREVIEW }), [config]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -135,21 +129,7 @@ export function App() {
           {!hidePreview && (
             <aside>
               <div className="stage">
-                <Player
-                  component={OutfitRecapReel}
-                  inputProps={inputProps}
-                  durationInFrames={getDurationInFrames(config)}
-                  fps={REEL_FPS}
-                  compositionWidth={REEL_WIDTH}
-                  compositionHeight={REEL_HEIGHT}
-                  initialFrame={Math.round(1.7 * REEL_FPS)}
-                  controls
-                  loop
-                  numberOfSharedAudioTags={0}
-                  showVolumeControls={false}
-                  acknowledgeRemotionLicense
-                  style={{ width: "100%", height: "100%" }}
-                />
+                <Preview config={config} lightweight={LIGHTWEIGHT_PREVIEW} />
               </div>
               {showingSamples && <p className="hint">Sample preview. Add {MIN_PHOTOS} or more photos to see yours.</p>}
             </aside>

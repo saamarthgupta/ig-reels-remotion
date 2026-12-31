@@ -36,6 +36,12 @@ async function loadPhoto(slot: OutfitSlot, scale: number): Promise<HTMLImageElem
 }
 
 type CardTextures = { face: WebGLTexture; label: WebGLTexture };
+
+/** Smaller textures for the live preview, reduced further for long reels. */
+function getPreviewCardScale(format: VideoFormat, count: number): number {
+  const limit = count > 12 ? 0.35 : 0.6;
+  return Math.min(limit, (format.width / REEL_WIDTH) * 1.2);
+}
 type VisibleCard = { index: number; pose: CardPose; blur: number };
 
 function backToFront(a: VisibleCard, b: VisibleCard): number {
@@ -72,14 +78,25 @@ export class Scene {
   private shadow!: WebGLTexture;
   private cards: CardTextures[] = [];
   private markers: WebGLTexture[] = [];
+  private faces = new Map<string, WebGLTexture>();
+  private disposed = false;
 
   constructor(
     private config: OutfitRecapConfig,
     private format: VideoFormat,
+    private preview = false,
   ) {
     this.timeline = buildTimeline(config);
     this.frameCount = Math.ceil(this.timeline.duration * format.fps);
-    this.painter = new Painter(format.width, format.height);
+    this.painter = new Painter(format.width, format.height, preview);
+  }
+
+  get duration(): number {
+    return this.timeline.duration;
+  }
+
+  get ready(): boolean {
+    return this.cards.length > 0;
   }
 
   /** Switches to a lower format while keeping the textures already loaded. */
@@ -104,35 +121,77 @@ export class Scene {
   }
 
   async load() {
-    const { painter, config } = this;
-    painter.resize(this.format.width, this.format.height);
-    const scale = Math.max(1, this.format.width / REEL_WIDTH);
-    const cardScale = getCardScale(this.format, config.slots.length);
-    this.background = painter.texture(art.drawBackground(await art.loadImage(config.backgroundSrc)));
-    this.tint = painter.texture(art.drawBackgroundTint());
-    this.title = painter.texture(art.drawTitle(config.title, scale));
-    this.shadow = painter.texture(art.drawCardShadow(config.layout));
-    for (let i = 0; i < config.slots.length; i++) {
-      const slot = config.slots[i];
-      const image = await loadPhoto(slot, cardScale);
-      const card = art.drawCard(image, config.layout, cardScale);
-      if (image.src !== slot.src) URL.revokeObjectURL(image.src);
-      this.cards.push({
-        face: painter.texture(card, true),
-        label: painter.texture(art.drawLabel(slot.label, config.layout, cardScale), true),
-      });
-      this.markers.push(painter.texture(art.drawMarker(i + 1, scale)));
+    this.painter.resize(this.format.width, this.format.height);
+    await this.update(this.config);
+  }
+
+  /** Loads what `config` needs and reuses photos that are already loaded. */
+  async update(config: OutfitRecapConfig) {
+    const { painter } = this;
+    const ratio = this.format.width / REEL_WIDTH;
+    const scale = this.preview ? Math.min(1, ratio * 1.5) : Math.max(1, ratio);
+    const count = config.slots.length;
+    const cardScale = this.preview ? getPreviewCardScale(this.format, count) : getCardScale(this.format, count);
+
+    if (!this.background) {
+      const image = await art.loadImage(config.backgroundSrc);
+      if (this.disposed) return;
+      this.background = painter.texture(art.drawBackground(image, this.preview ? ratio : 1));
+      this.tint = painter.texture(art.drawBackgroundTint());
+      this.shadow = painter.texture(art.drawCardShadow(config.layout));
     }
+
+    const faces: WebGLTexture[] = [];
+    const used = new Set<string>();
+    for (const slot of config.slots) {
+      const src = (this.preview && slot.previewSrc) || slot.src;
+      const key = `${cardScale.toFixed(2)} ${src}`;
+      used.add(key);
+      let face = this.faces.get(key);
+      if (!face) {
+        const image = await loadPhoto({ ...slot, src }, cardScale);
+        if (this.disposed) return;
+        const card = art.drawCard(image, config.layout, cardScale);
+        if (image.src !== src) URL.revokeObjectURL(image.src);
+        face = painter.texture(card, true);
+        this.faces.set(key, face);
+      }
+      faces.push(face);
+    }
+    painter.checkAlive();
+
+    // Swap everything at once so a frame never mixes old and new content.
+    for (const card of this.cards) painter.release(card.label);
+    if (this.title) painter.release(this.title);
+    for (const [key, face] of this.faces) {
+      if (used.has(key)) continue;
+      painter.release(face);
+      this.faces.delete(key);
+    }
+    this.title = painter.texture(art.drawTitle(config.title, scale));
+    this.cards = config.slots.map((slot, i) => ({
+      face: faces[i],
+      label: painter.texture(art.drawLabel(slot.label, config.layout, cardScale), true),
+    }));
+    while (this.markers.length < count) {
+      this.markers.push(painter.texture(art.drawMarker(this.markers.length + 1, scale)));
+    }
+    this.config = config;
+    this.timeline = buildTimeline(config);
+    this.frameCount = Math.ceil(this.timeline.duration * this.format.fps);
   }
 
   drawFrame(frame: number) {
+    this.drawAt(frame / this.format.fps);
+  }
+
+  drawAt(seconds: number) {
     const { painter, config, timeline } = this;
-    const seconds = frame / this.format.fps;
     const earlier = Math.max(0, seconds - SHUTTER_SECONDS);
     const state = getDeckState(seconds, timeline);
     const previousState = getDeckState(earlier, timeline);
 
-    const zoom = 1.04 + (frame / this.frameCount) * 0.06;
+    const zoom = 1.04 + (seconds / (this.frameCount / this.format.fps)) * 0.06;
     const width = REEL_WIDTH * zoom;
     const height = REEL_HEIGHT * zoom;
     painter.draw({ texture: this.background, transform: IDENTITY, x: (REEL_WIDTH - width) / 2, y: (REEL_HEIGHT - height) / 2, width, height });
@@ -155,6 +214,10 @@ export class Scene {
     for (let index = 0; index < getDeckSize(total); index++) {
       const pose = getCardPose(index, state, config.layout, total, seconds);
       if (pose.opacity <= 0.01) continue;
+      if (this.preview) {
+        visible.push({ index, pose, blur: 0 });
+        continue;
+      }
       const previous = getCardPose(index, previousState, config.layout, total, earlier);
       visible.push({ index, pose, blur: getBlur(pose, previous) });
     }
@@ -243,6 +306,8 @@ export class Scene {
   }
 
   dispose() {
+    this.disposed = true;
+    this.cards = [];
     this.painter.dispose();
   }
 }

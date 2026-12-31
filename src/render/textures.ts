@@ -60,8 +60,8 @@ function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: nu
   ctx.drawImage(image, x + (w - width) / 2, y + (h - height) * focusY, width, height);
 }
 
-export function drawBackground(image: HTMLImageElement): HTMLCanvasElement {
-  const [canvas, ctx] = createCanvas(REEL_WIDTH, REEL_HEIGHT);
+export function drawBackground(image: HTMLImageElement, scale: number): HTMLCanvasElement {
+  const [canvas, ctx] = createCanvas(REEL_WIDTH, REEL_HEIGHT, scale);
   ctx.fillStyle = "#0a1a2c";
   ctx.fillRect(0, 0, REEL_WIDTH, REEL_HEIGHT);
   drawCover(ctx, image, 0, 0, REEL_WIDTH, REEL_HEIGHT, 0.5);

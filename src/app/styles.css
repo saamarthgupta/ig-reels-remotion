@@ -80,3 +80,9 @@ footer a { color: inherit; }
 .settings-fields .field { flex: 1 1 160px; margin: 0; }
 .settings-fields select { width: 100%; font-size: 16px; }
 .format { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; }
+.stage { position: relative; }
+.preview-canvas, .preview-canvas canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.preview-controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 20px 12px 8px 6px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.6)); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.preview-controls button { border: 0; background: none; color: #fff; padding: 0; width: 40px; flex: none; }
+.preview-controls input { flex: 1; min-width: 0; margin: 0; accent-color: #fff; }
+.preview-error { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; background: #0a1a2c; color: #fff; }
