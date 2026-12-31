@@ -1,8 +1,9 @@
 import { REEL_HEIGHT, REEL_WIDTH, type Layout } from "../reel/config";
 import { LABEL_FONT, TITLE_FONT } from "../reel/fonts";
 import { loadImage } from "../reel/images";
+import { CARD_RADIUS } from "../reel/rim";
 
-export const CARD_RADIUS = 14;
+export { CARD_RADIUS };
 export const SHADOW_MARGIN = 120;
 export const SHADOW_SCALE = 0.25;
 export const LABEL_HEIGHT = 196;
@@ -107,6 +108,18 @@ function drawPhotoInset(ctx: CanvasRenderingContext2D, scale: number) {
   ctx.lineWidth = 2;
   ctx.strokeStyle = "rgba(0,0,0,0.18)";
   ctx.stroke();
+}
+
+/** Soft paper edge, lighter on the front lip and a little darker toward the back. */
+export function drawCardEdge(): HTMLCanvasElement {
+  const [canvas, ctx] = createCanvas(32, 8);
+  const edge = ctx.createLinearGradient(0, 0, 32, 0);
+  edge.addColorStop(0, "#f7f5ef");
+  edge.addColorStop(0.42, "#efece4");
+  edge.addColorStop(1, "#d5d0c6");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, 32, 8);
+  return canvas;
 }
 
 export function drawCard(image: HTMLImageElement, layout: Layout, scale: number): HTMLCanvasElement {

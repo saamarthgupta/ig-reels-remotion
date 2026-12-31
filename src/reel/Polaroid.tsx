@@ -3,6 +3,7 @@ import { Img } from "remotion";
 import { REEL_WIDTH, type Layout, type OutfitSlot } from "./config";
 import { LABEL_FONT } from "./fonts";
 import type { CardPose } from "./pose";
+import { CARD_RADIUS, CARD_THICKNESS, getRimPieces, rimFacesCamera, type RimPiece } from "./rim";
 
 const SIDE_PADDING = 40;
 const TOP_PADDING = 78;
@@ -14,7 +15,7 @@ const fill: CSSProperties = { position: "absolute", left: 0, top: 0, width: "100
 
 const faceStyle: CSSProperties = {
   ...fill,
-  borderRadius: 14,
+  borderRadius: CARD_RADIUS,
   backgroundImage: "linear-gradient(160deg, #f8f6f0 0%, #f1efe8 55%, #e2dfd6 100%)",
   backfaceVisibility: "hidden",
   overflow: "hidden",
@@ -53,6 +54,45 @@ function Shade({ amount }: { amount: number }) {
   return <div style={{ ...fill, backgroundColor: `rgba(18, 22, 28, ${amount})` }} />;
 }
 
+function rimPieceStyle(piece: RimPiece, shade: number): CSSProperties {
+  return {
+    position: "absolute",
+    left: "50%",
+    top: "50%",
+    width: CARD_THICKNESS,
+    height: piece.length,
+    marginLeft: -CARD_THICKNESS / 2,
+    marginTop: -piece.length / 2,
+    backgroundImage: "linear-gradient(90deg, #f7f5ef 0%, #efece4 42%, #d5d0c6 100%)",
+    transform: `translate(${piece.x}px, ${piece.y}px) rotateZ(${piece.angleDeg}deg) rotateY(90deg)`,
+    filter: shade > 0.01 ? `brightness(${1 - shade * 0.72})` : undefined,
+  };
+}
+
+function CardRim({
+  width,
+  height,
+  shade,
+  pose,
+  frontOnly,
+}: {
+  width: number;
+  height: number;
+  shade: number;
+  pose: CardPose;
+  frontOnly: boolean;
+}) {
+  return (
+    <>
+      {getRimPieces(width, height).map((piece) =>
+        frontOnly && !rimFacesCamera(pose, piece) ? null : (
+          <div key={`${piece.x}:${piece.y}:${piece.angleDeg}`} style={rimPieceStyle(piece, shade)} />
+        ),
+      )}
+    </>
+  );
+}
+
 type PolaroidProps = {
   slot: OutfitSlot;
   pose: CardPose;
@@ -87,11 +127,12 @@ export function Polaroid({ slot, pose, layout, blurFilter }: PolaroidProps) {
           transformStyle: "preserve-3d",
         }}
       >
+        <CardRim width={cardWidth} height={cardHeight} shade={pose.shade} pose={pose} frontOnly={false} />
         {showFront && (
           <div
             style={{
               ...faceStyle,
-              transform: "translateZ(4px)",
+              transform: `translateZ(${CARD_THICKNESS / 2}px)`,
               boxShadow: `0 ${10 + 25 * pose.lift}px ${40 + 50 * pose.lift}px rgba(5,15,30,${0.3 + 0.15 * pose.lift})`,
             }}
           >
@@ -121,7 +162,7 @@ export function Polaroid({ slot, pose, layout, blurFilter }: PolaroidProps) {
           <div
             style={{
               ...faceStyle,
-              transform: "translateZ(-4px) rotateY(180deg)",
+              transform: `translateZ(${-CARD_THICKNESS / 2}px) rotateY(180deg)`,
               boxShadow: "0 10px 40px rgba(5,15,30,0.35)",
             }}
           >
@@ -129,17 +170,7 @@ export function Polaroid({ slot, pose, layout, blurFilter }: PolaroidProps) {
             <Shade amount={Math.max(pose.shade, 0.4)} />
           </div>
         )}
-        <div
-          style={{
-            position: "absolute",
-            top: 10,
-            height: cardHeight - 20,
-            left: cardWidth / 2 - 4,
-            width: 8,
-            backgroundColor: "#f4f2ec",
-            transform: `rotateY(90deg) translateZ(${cardWidth / 2}px)`,
-          }}
-        />
+        <CardRim width={cardWidth} height={cardHeight} shade={pose.shade} pose={pose} frontOnly={true} />
       </div>
     </div>
   );

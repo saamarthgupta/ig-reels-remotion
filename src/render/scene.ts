@@ -3,6 +3,7 @@ import { releaseImage } from "../reel/images";
 import { smoothstep } from "../reel/math";
 import { BLUR_LEVELS } from "../reel/MotionBlur";
 import { getCardPose, getDeckSize, type CardPose } from "../reel/pose";
+import { CARD_THICKNESS, getRimPieces, rimFacesCamera, rimMatrix, type RimPiece } from "../reel/rim";
 import { buildTimeline, getDeckState, type DeckState, type Timeline } from "../reel/timeline";
 import { Painter } from "./gl";
 import * as art from "./textures";
@@ -10,7 +11,6 @@ import * as art from "./textures";
 const SHUTTER_SECONDS = 1 / 60;
 const IDENTITY = new DOMMatrix().toFloat32Array();
 const INK: [number, number, number] = [244 / 255, 247 / 255, 250 / 255];
-const EDGE: [number, number, number] = [244 / 255, 242 / 255, 236 / 255];
 const RULER_HEIGHT = 440;
 const SUB_TICKS = 3;
 /** Memory limit for card textures, counted in 1080p-sized cards (about 140 MB). */
@@ -77,6 +77,8 @@ export class Scene {
   private tint!: WebGLTexture;
   private title!: WebGLTexture;
   private shadow!: WebGLTexture;
+  private edge!: WebGLTexture;
+  private rim: RimPiece[] = [];
   private cards: CardTextures[] = [];
   private markers: WebGLTexture[] = [];
   private faces = new Map<string, WebGLTexture>();
@@ -140,6 +142,8 @@ export class Scene {
       this.background = painter.texture(art.drawBackground(image, this.preview ? ratio : 1));
       this.tint = painter.texture(art.drawBackgroundTint());
       this.shadow = painter.texture(art.drawCardShadow(config.layout));
+      this.edge = painter.texture(art.drawCardEdge());
+      this.rim = getRimPieces(config.layout.cardWidth, config.layout.cardHeight);
     }
 
     const faces: WebGLTexture[] = [];
@@ -263,7 +267,10 @@ export class Scene {
     const textures = this.cards[index % this.cards.length];
     const isBack = pose.yaw < -90;
     const base = cardMatrix(pose);
-    const face = isBack ? base.translate(0, 0, -4).rotateSelf(0, 180, 0) : base.translate(0, 0, 4);
+    const halfThickness = CARD_THICKNESS / 2;
+    const face = isBack
+      ? base.translate(0, 0, -halfThickness).rotateSelf(0, 180, 0)
+      : base.translate(0, 0, halfThickness);
     const transform = face.toFloat32Array();
 
     // The blur is measured on screen, so widen it across a card turned sideways.
@@ -287,22 +294,29 @@ export class Scene {
       height: h + margin * 2,
       opacity: pose.opacity * (isBack ? 0.35 : 0.3 + 0.15 * lift),
     });
+    this.drawCardRim(base, pose, blur, facing, false);
     this.painter.draw({ ...common, texture: textures.face, x: -w / 2, y: -h / 2, width: w, height: h });
     if (!isBack) {
       this.painter.draw({ ...common, texture: textures.label, x: -w / 2, y: h / 2 - art.LABEL_HEIGHT, width: w, height: art.LABEL_HEIGHT });
     }
-    if (Math.abs(pose.yaw) > 20) {
-      // Spread the thin edge out and fade it while the card is blurred.
-      const edgeWidth = 8 + (blur * 2) / pose.scale;
+    this.drawCardRim(base, pose, blur, facing, true);
+  }
+
+  private drawCardRim(base: DOMMatrix, pose: CardPose, blur: number, facing: number, frontOnly: boolean) {
+    const rimBlur = blur / pose.scale;
+    for (const piece of this.rim) {
+      if (frontOnly && !rimFacesCamera(pose, piece)) continue;
       this.painter.draw({
-        texture: this.painter.white,
-        transform: base.rotate(0, 90, 0).translateSelf(0, 0, w / 2).toFloat32Array(),
-        x: -edgeWidth / 2,
-        y: -h / 2 + 10,
-        width: edgeWidth,
-        height: h - 20,
-        color: EDGE,
-        opacity: (pose.opacity * 8) / edgeWidth,
+        texture: this.edge,
+        transform: rimMatrix(base, piece),
+        x: -CARD_THICKNESS / 2,
+        y: -piece.length / 2,
+        width: CARD_THICKNESS,
+        height: piece.length,
+        opacity: pose.opacity,
+        shade: pose.shade,
+        blurX: rimBlur,
+        blurY: (rimBlur * 0.7) / facing,
       });
     }
   }
