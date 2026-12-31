@@ -202,11 +202,88 @@ export function sortPhotos(photos: Photo[]): Photo[] {
   return sorted.sort(byName);
 }
 
+/** The month each photo would ideally get: its own, or a guess from its place in the list. */
+function getPreferredMonths(photos: Photo[]): number[] {
+  const count = photos.length;
+  return photos.map((photo, i) => {
+    if (photo.month !== null) return photo.month;
+    let before = i - 1;
+    while (before >= 0 && photos[before].month === null) before--;
+    let after = i + 1;
+    while (after < count && photos[after].month === null) after++;
+    const hasBefore = before >= 0;
+    const hasAfter = after < count;
+    if (!hasBefore && !hasAfter) return (i * 12) / count;
+    const start = hasBefore ? photos[before].month! : -1;
+    const end = hasAfter ? photos[after].month! : 12;
+    return Math.min(11, Math.max(0, start + ((end - start) * (i - before)) / (after - before)));
+  });
+}
+
+/**
+ * Picks months in calendar order as close as possible to the preferred ones.
+ * Up to 12 photos each get a different month; more than 12 cover every month.
+ */
+function fitMonths(preferred: number[]): number[] {
+  const count = preferred.length;
+  const coverAll = count > 12;
+  const cost: number[][] = [];
+  const from: number[][] = [];
+  for (let i = 0; i < count; i++) {
+    cost.push([]);
+    from.push([]);
+    for (let month = 0; month < 12; month++) {
+      let best = Infinity;
+      let previous = -1;
+      if (i === 0) {
+        if (!coverAll || month === 0) best = 0;
+      } else {
+        const lowest = coverAll ? Math.max(0, month - 1) : 0;
+        const highest = coverAll ? month : month - 1;
+        for (let earlier = highest; earlier >= lowest; earlier--) {
+          if (cost[i - 1][earlier] < best) {
+            best = cost[i - 1][earlier];
+            previous = earlier;
+          }
+        }
+      }
+      cost[i].push(best + Math.abs(month - preferred[i]));
+      from[i].push(previous);
+    }
+  }
+  let month = 11;
+  if (!coverAll) {
+    for (let candidate = 11; candidate >= 0; candidate--) {
+      if (cost[count - 1][candidate] < cost[count - 1][month]) month = candidate;
+    }
+  }
+  const months: number[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    months[i] = month;
+    month = from[i][month];
+  }
+  return months;
+}
+
+const assignedMonths = new WeakMap<Photo[], number[]>();
+
+function assignMonths(photos: Photo[]): number[] {
+  const cached = assignedMonths.get(photos);
+  if (cached) return cached;
+  const preferred = getPreferredMonths(photos);
+  // Work in calendar order so moving a dated photo keeps its month.
+  const order = photos.map((_, i) => i).sort((a, b) => preferred[a] - preferred[b] || a - b);
+  const fitted = fitMonths(order.map((i) => preferred[i]));
+  const months: number[] = [];
+  order.forEach((photoIndex, i) => (months[photoIndex] = fitted[i]));
+  assignedMonths.set(photos, months);
+  return months;
+}
+
 export function getLabel(photos: Photo[], index: number): string {
   const photo = photos[index];
   if (photo.label !== null) return photo.label;
-  if (photos.every((other) => other.month !== null)) return MONTHS[photo.month!];
-  return photos.length === 12 ? MONTHS[index] : String(index + 1).padStart(2, "0");
+  return MONTHS[assignMonths(photos)[index]];
 }
 
 export function getSamplePhotos(): Photo[] {
