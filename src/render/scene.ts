@@ -1,4 +1,5 @@
 import { REEL_HEIGHT, REEL_WIDTH, type OutfitRecapConfig, type OutfitSlot } from "../reel/config";
+import { releaseImage } from "../reel/images";
 import { smoothstep } from "../reel/math";
 import { BLUR_LEVELS } from "../reel/MotionBlur";
 import { getCardPose, getDeckSize, type CardPose } from "../reel/pose";
@@ -153,6 +154,7 @@ export class Scene {
         if (this.disposed) return;
         const card = art.drawCard(image, config.layout, cardScale);
         if (image.src !== src) URL.revokeObjectURL(image.src);
+        releaseImage(image);
         face = painter.texture(card, true);
         this.faces.set(key, face);
       }

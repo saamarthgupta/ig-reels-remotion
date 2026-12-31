@@ -1,5 +1,6 @@
 import { REEL_HEIGHT, REEL_WIDTH, type Layout } from "../reel/config";
 import { LABEL_FONT, TITLE_FONT } from "../reel/fonts";
+import { loadImage } from "../reel/images";
 
 export const CARD_RADIUS = 14;
 export const SHADOW_MARGIN = 120;
@@ -24,12 +25,7 @@ export function createCanvas(width: number, height: number, scale = 1): [HTMLCan
   return [canvas, context];
 }
 
-export async function loadImage(src: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = src;
-  await image.decode();
-  return image;
-}
+export { loadImage };
 
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();

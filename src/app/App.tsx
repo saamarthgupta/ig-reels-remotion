@@ -90,17 +90,22 @@ export function App() {
     const room = MAX_PHOTOS - photos.length;
     const added: Photo[] = [];
     const unreadable: string[] = [];
+    let reason = "";
     for (const file of files.slice(0, room)) {
       try {
         added.push(await loadPhoto(file));
-      } catch {
+      } catch (error) {
+        console.error(error);
         unreadable.push(file.name);
+        reason = error instanceof Error ? error.message : String(error);
       }
     }
     setPhotos((existing) => [...existing, ...sortPhotos(added)]);
     const notes: string[] = [];
     if (files.length > room) notes.push(`A reel holds up to ${MAX_PHOTOS} photos, so some were left out.`);
-    if (unreadable.length) notes.push(`Couldn't open ${unreadable.join(", ")}. Try a JPG or PNG.`);
+    if (unreadable.length) {
+      notes.push(`Couldn't open ${unreadable.join(", ")} (${reason}). Try adding fewer photos at a time, or use a JPG or PNG.`);
+    }
     setMessage(notes.join(" "));
     setLoading(false);
   }
